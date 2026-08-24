@@ -625,6 +625,14 @@ gchar *r_efi_get_current_bootname(RaucConfig *config, GError **error)
 		return NULL;
 	}
 
+	if (bootcurrent == NULL) {
+		g_set_error(error,
+				R_BOOTCHOOSER_ERROR,
+				R_BOOTCHOOSER_ERROR_FAILED,
+				"BootCurrent is missing or does not match any EFI boot entry");
+		return NULL;
+	}
+
 	GHashTableIter iter;
 	g_hash_table_iter_init(&iter, config->slots);
 	RaucSlot *slot = NULL;
