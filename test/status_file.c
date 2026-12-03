@@ -63,6 +63,7 @@ static void status_file_test_write_slot_status(void)
 	ss->status = g_strdup("ok");
 	ss->checksum.type = G_CHECKSUM_SHA256;
 	ss->checksum.digest = g_strdup("dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551");
+	ss->installed_txn = g_strdup("e8a9c7d5-0b16-4606-b8bd-8acf6d85b67b");
 
 	g_assert_true(r_slot_status_write("test/savedslot.raucs", ss, NULL));
 
@@ -76,6 +77,7 @@ static void status_file_test_write_slot_status(void)
 	g_assert_cmpint(ss->checksum.type, ==, G_CHECKSUM_SHA256);
 	g_assert_cmpstr(ss->checksum.digest, ==,
 			"dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551");
+	g_assert_cmpstr(ss->installed_txn, ==, "e8a9c7d5-0b16-4606-b8bd-8acf6d85b67b");
 }
 
 static void status_file_test_global_slot_status(StatusFileFixture *fixture,
