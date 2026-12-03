@@ -63,6 +63,7 @@ static void status_file_test_write_slot_status(void)
 	ss->status = g_strdup("ok");
 	ss->checksum.type = G_CHECKSUM_SHA256;
 	ss->checksum.digest = g_strdup("dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551");
+	ss->installed_txn = g_strdup("e8a9c7d5-0b16-4606-b8bd-8acf6d85b67b");
 
 	g_assert_true(r_slot_status_write("test/savedslot.raucs", ss, NULL));
 
@@ -76,6 +77,59 @@ static void status_file_test_write_slot_status(void)
 	g_assert_cmpint(ss->checksum.type, ==, G_CHECKSUM_SHA256);
 	g_assert_cmpstr(ss->checksum.digest, ==,
 			"dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551");
+	g_assert_cmpstr(ss->installed_txn, ==, "e8a9c7d5-0b16-4606-b8bd-8acf6d85b67b");
+}
+
+/* Loads the slot status from an existing global status file, as a restarted
+ * service does, and saves it again, as a later installation or a mark-good
+ * does. The installation transaction of a slot must survive both steps. */
+static void status_file_test_global_slot_status_reload(StatusFileFixture *fixture,
+		gconstpointer user_data)
+{
+	g_autofree gchar *pathname = NULL;
+	g_autofree gchar *txn = NULL;
+	g_autoptr(GError) ierror = NULL;
+	g_autoptr(GKeyFile) keyfile = NULL;
+	RaucSlot *slot;
+	gboolean res;
+
+	const gchar *status_file = "\
+[slot.rootfs.0]\n\
+bundle.compatible=Test Config\n\
+bundle.version=2026.12\n\
+status=ok\n\
+installed.transaction=e8a9c7d5-0b16-4606-b8bd-8acf6d85b67b\n\
+installed.timestamp=2026-12-03T21:00:03Z\n\
+installed.count=1\n\
+";
+	pathname = write_tmp_file(fixture->tmpdir, "reload.raucs", status_file, NULL);
+	g_assert_nonnull(pathname);
+
+	replace_strdup(&r_context()->config->statusfile_path, pathname);
+
+	slot = g_hash_table_lookup(r_context()->config->slots, "rootfs.0");
+	g_assert_nonnull(slot);
+	g_clear_pointer(&slot->status, r_slot_free_status);
+
+	r_slot_status_load(slot);
+	g_assert_nonnull(slot->status);
+
+	res = r_slot_status_save(slot, &ierror);
+	g_assert_no_error(ierror);
+	g_assert_true(res);
+
+	/* the saved status file still holds the transaction */
+	keyfile = g_key_file_new();
+	res = g_key_file_load_from_file(keyfile, pathname, G_KEY_FILE_NONE, &ierror);
+	g_assert_no_error(ierror);
+	g_assert_true(res);
+	txn = g_key_file_get_string(keyfile, "slot.rootfs.0", "installed.transaction", NULL);
+	g_assert_cmpstr(txn, ==, "e8a9c7d5-0b16-4606-b8bd-8acf6d85b67b");
+
+	/* and the loaded slot status reports it */
+	g_assert_cmpstr(slot->status->installed_txn, ==, "e8a9c7d5-0b16-4606-b8bd-8acf6d85b67b");
+	g_assert_cmpstr(slot->status->bundle_version, ==, "2026.12");
+	g_assert_cmpuint(slot->status->installed_count, ==, 1);
 }
 
 static void status_file_test_global_slot_status(StatusFileFixture *fixture,
@@ -503,6 +557,9 @@ int main(int argc, char *argv[])
 	g_test_add_func("/status-file/slot_status/write-read", status_file_test_write_slot_status);
 	g_test_add("/status-file/slot-status/global", StatusFileFixture, NULL,
 			status_file_fixture_set_up_global, status_file_test_global_slot_status,
+			status_file_fixture_tear_down);
+	g_test_add("/status-file/slot-status/global-reload", StatusFileFixture, NULL,
+			status_file_fixture_set_up_global, status_file_test_global_slot_status_reload,
 			status_file_fixture_tear_down);
 	/* Tests for system status only */
 	g_test_add("/status-file/system-status/load", StatusFileFixture, NULL,
