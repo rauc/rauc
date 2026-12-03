@@ -33,6 +33,7 @@ static void status_file_get_slot_status(GKeyFile *key_file, const gchar *group, 
 		slotstatus->checksum.size = g_key_file_get_uint64(key_file, group, "size", NULL);
 	}
 
+	slotstatus->installed_txn = key_file_consume_string(key_file, group, "installed.transaction", NULL);
 	timestamp = key_file_consume_string(key_file, group, "installed.timestamp", NULL);
 	if (timestamp) {
 		slotstatus->installed_timestamp = g_date_time_new_from_iso8601(timestamp, NULL);
