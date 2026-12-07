@@ -673,6 +673,127 @@ static void test_copy_stream_oversized_input(void)
 	g_assert_cmpuint(g_memory_output_stream_get_data_size(G_MEMORY_OUTPUT_STREAM(out_stream)), <=, FILE_SIZE/2);
 }
 
+typedef struct {
+	const gchar *slottype;
+	gboolean adaptive;
+	gboolean expect_truncated;
+} RegularFileShrinkData;
+
+#define OLD_IMAGE_SIZE (8*1024*1024)
+#define NEW_IMAGE_SIZE (1*1024*1024)
+
+/* Test update_handler/regular-file-shrink/<variant>:
+ *
+ * Installs a small image to a slot whose device is a regular file that holds
+ * a larger image.
+ *
+ * For a 'raw' slot nothing of the previously installed image must be left
+ * behind, i.e. the slot file must end up with the size of the new image. This
+ * must hold for both the normal and the adaptive write path.
+ *
+ * For other slot types the file represents a device of fixed size and must
+ * keep its size. */
+static void test_regular_file_shrink(gconstpointer user_data)
+{
+	const RegularFileShrinkData *data = user_data;
+	g_autofree gchar *tmpdir = NULL;
+	g_autofree gchar *slotpath = NULL;
+	g_autofree gchar *imagepath = NULL;
+	g_autofree gchar *old_content = NULL;
+	g_autofree gchar *image_content = NULL;
+	g_autofree gchar *slot_content = NULL;
+	gsize old_len = 0, image_len = 0, slot_len = 0;
+	g_autoptr(RaucImage) image = NULL;
+	RaucSlot *targetslot;
+	img_to_slot_handler handler;
+	GStatBuf st_before, st_after;
+	RaucStats *stats;
+	gboolean have_stats;
+	GError *ierror = NULL;
+	gboolean res = FALSE;
+
+	tmpdir = g_dir_make_tmp("rauc-XXXXXX", NULL);
+	g_assert_nonnull(tmpdir);
+
+	/* slot file holding the previously installed (larger) image */
+	slotpath = write_random_file(tmpdir, "rootfs-0", OLD_IMAGE_SIZE, 0x5eed0001);
+	g_assert_nonnull(slotpath);
+	g_assert_true(g_file_get_contents(slotpath, &old_content, &old_len, NULL));
+	g_assert_cmpuint(old_len, ==, OLD_IMAGE_SIZE);
+	g_assert_cmpint(g_stat(slotpath, &st_before), ==, 0);
+
+	/* new (smaller) image */
+	imagepath = write_random_file(tmpdir, "image.img", NEW_IMAGE_SIZE, 0x5eed0002);
+	g_assert_nonnull(imagepath);
+
+	image = r_new_image();
+	image->slotclass = g_strdup("rootfs");
+	image->filename = g_strdup(imagepath);
+	image->type = g_strdup(derive_image_type_from_filename_pattern(image->filename));
+	image->checksum.size = NEW_IMAGE_SIZE;
+	image->checksum.digest = g_strdup("0xdeadbeef");
+	if (data->adaptive)
+		image->adaptive = g_strsplit("block-hash-index", " ", 0);
+
+	targetslot = g_new0(RaucSlot, 1);
+	targetslot->name = g_intern_string("rootfs.0");
+	targetslot->sclass = g_intern_string("rootfs");
+	targetslot->device = g_strdup(slotpath);
+	targetslot->type = g_strdup(data->slottype);
+	targetslot->state = ST_INACTIVE;
+	if (data->adaptive)
+		targetslot->data_directory = g_build_filename(tmpdir, "rootfs-0-datadir", NULL);
+
+	r_context_conf();
+	r_context();
+
+	handler = get_update_handler(image, targetslot, &ierror);
+	g_assert_no_error(ierror);
+	g_assert_nonnull(handler);
+
+	r_test_stats_start();
+	res = handler(image, targetslot, NULL, &ierror);
+	r_test_stats_stop();
+	g_assert_no_error(ierror);
+	g_assert_true(res);
+
+	/* the adaptive method must really have been used */
+	have_stats = FALSE;
+	while ((stats = r_test_stats_next())) {
+		have_stats = TRUE;
+		r_stats_free(stats);
+	}
+	g_assert_true(have_stats == data->adaptive);
+
+	g_assert_cmpint(g_stat(slotpath, &st_after), ==, 0);
+	g_assert_true(g_file_get_contents(imagepath, &image_content, &image_len, NULL));
+	g_assert_true(g_file_get_contents(slotpath, &slot_content, &slot_len, NULL));
+
+	g_assert_cmpint(g_remove(imagepath), ==, 0);
+	g_assert_cmpint(g_remove(slotpath), ==, 0);
+	if (data->adaptive)
+		test_rm_tree(tmpdir, "rootfs-0-datadir");
+	g_assert_cmpint(g_rmdir(tmpdir), ==, 0);
+	r_slot_free(targetslot);
+
+	g_test_message("image size:       %10" G_GOFFSET_FORMAT " bytes", (goffset) NEW_IMAGE_SIZE);
+	g_test_message("slot file before: %10" G_GOFFSET_FORMAT " bytes", (goffset) st_before.st_size);
+	g_test_message("slot file after:  %10" G_GOFFSET_FORMAT " bytes", (goffset) st_after.st_size);
+
+	/* the new image was written correctly */
+	g_assert_cmpuint(image_len, ==, NEW_IMAGE_SIZE);
+	g_assert_cmpuint(slot_len, >=, NEW_IMAGE_SIZE);
+	g_assert_cmpint(memcmp(slot_content, image_content, NEW_IMAGE_SIZE), ==, 0);
+
+	if (data->expect_truncated) {
+		/* nothing of the old image must be left behind */
+		g_assert_cmpint(st_after.st_size, ==, NEW_IMAGE_SIZE);
+	} else {
+		/* a file used as fixed-size device keeps its size */
+		g_assert_cmpint(st_after.st_size, ==, OLD_IMAGE_SIZE);
+	}
+}
+
 int main(int argc, char *argv[])
 {
 	UpdateHandlerTestPair testpair_matrix[] = {
@@ -785,11 +906,27 @@ int main(int argc, char *argv[])
 
 		{0}
 	};
+	static const RegularFileShrinkData shrink_raw = {"raw", FALSE, TRUE};
+	static const RegularFileShrinkData shrink_raw_adaptive = {"raw", TRUE, TRUE};
+	static const RegularFileShrinkData shrink_ext4 = {"ext4", FALSE, FALSE};
 	setlocale(LC_ALL, "C");
 
 	g_assert(g_setenv("GIO_USE_VFS", "local", TRUE));
 
 	g_test_init(&argc, &argv, NULL);
+
+	/* These run unprivileged, keep them ahead of the fixture based tests
+	 * whose expected log messages stay pending when they are skipped for
+	 * not running as root. */
+	g_test_add_data_func("/update_handler/regular-file-shrink/raw",
+			&shrink_raw,
+			test_regular_file_shrink);
+	g_test_add_data_func("/update_handler/regular-file-shrink/raw-adaptive",
+			&shrink_raw_adaptive,
+			test_regular_file_shrink);
+	g_test_add_data_func("/update_handler/regular-file-shrink/ext4",
+			&shrink_ext4,
+			test_regular_file_shrink);
 
 	g_test_add("/update_handler/get_handler/tar_to_ext4",
 			UpdateHandlerFixture,
