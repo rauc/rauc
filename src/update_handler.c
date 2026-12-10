@@ -972,10 +972,77 @@ static gboolean copy_adaptive_image_to_dev(RaucImage *image, RaucSlot *slot, GEr
 }
 
 /**
+ * Truncates a regular file used as 'raw' slot device to the size of the
+ * image that was written to it.
+ *
+ * Images are written in place and the slot device is never truncated on open,
+ * as this would make no sense for a block device. If the slot device is a
+ * regular file holding a larger image, the tail of that image would remain
+ * and its disk space would never be released.
+ *
+ * @param image RaucImage that was written
+ * @param slot RaucSlot it was written to
+ * @param error return location for a GError, or NULL
+ *
+ * @return TRUE on success (or if nothing had to be done). FALSE on error.
+ */
+static gboolean truncate_raw_file_slot(const RaucImage *image, const RaucSlot *slot, GError **error)
+{
+	g_auto(filedesc) fd = -1;
+	struct stat st = {};
+
+	g_return_val_if_fail(image, FALSE);
+	g_return_val_if_fail(slot, FALSE);
+	g_return_val_if_fail(error == NULL || *error == NULL, FALSE);
+
+	if (g_strcmp0(slot->type, "raw") != 0)
+		return TRUE;
+
+	fd = g_open(slot->device, O_WRONLY | O_CLOEXEC);
+	if (fd == -1) {
+		int err = errno;
+		g_set_error(error, R_UPDATE_ERROR, R_UPDATE_ERROR_FAILED,
+				"Failed to open %s: %s", slot->device, g_strerror(err));
+		return FALSE;
+	}
+
+	if (fstat(fd, &st) == -1) {
+		int err = errno;
+		g_set_error(error, R_UPDATE_ERROR, R_UPDATE_ERROR_FAILED,
+				"Failed to stat %s: %s", slot->device, g_strerror(err));
+		return FALSE;
+	}
+
+	if (!S_ISREG(st.st_mode) || st.st_size <= image->checksum.size)
+		return TRUE;
+
+	g_message("Truncating %s to image size", slot->device);
+	if (ftruncate(fd, image->checksum.size) == -1) {
+		int err = errno;
+		g_set_error(error, R_UPDATE_ERROR, R_UPDATE_ERROR_FAILED,
+				"Failed to truncate %s: %s", slot->device, g_strerror(err));
+		return FALSE;
+	}
+
+	if (fsync(fd) == -1) {
+		int err = errno;
+		g_set_error(error, R_UPDATE_ERROR, R_UPDATE_ERROR_FAILED,
+				"Syncing %s to disk failed: %s", slot->device, g_strerror(err));
+		return FALSE;
+	}
+
+	return TRUE;
+}
+
+/**
  * Writes given RaucImage to the device referred to by the given RaucSlot.
  *
  * Handles both casync .caibx images and adaptive methods, if present.
  * Otherwise (or on adaptive errors), it performs a raw copy.
+ *
+ * A regular file used as 'raw' slot device is truncated to the image size
+ * afterwards. This is not possible for casync images, as their size is not
+ * known.
  *
  * @param image RaucImage to write
  * @param slot RaucSlot to copy to
@@ -1019,13 +1086,19 @@ static gboolean write_image_to_dev(RaucImage *image, RaucSlot *slot, GError **er
 			g_clear_error(&ierror);
 			/* Continue with full copy */
 		} else {
-			return TRUE;
+			goto truncate;
 		}
 	}
 
 raw_copy:
 	/* Finally, try a raw copy */
 	if (!copy_raw_image_to_dev(image, slot, &ierror)) {
+		g_propagate_error(error, ierror);
+		return FALSE;
+	}
+
+truncate:
+	if (!truncate_raw_file_slot(image, slot, &ierror)) {
 		g_propagate_error(error, ierror);
 		return FALSE;
 	}
