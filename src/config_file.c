@@ -800,7 +800,7 @@ static gboolean parse_polling_section(GKeyFile *key_file, RaucConfig *c, GError 
 		return FALSE;
 	}
 
-	gint interval_sec = key_file_consume_integer(key_file, "polling", "interval-sec", &ierror);
+	gint64 interval_sec = key_file_consume_integer(key_file, "polling", "interval-sec", &ierror);
 	if (g_error_matches(ierror, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_KEY_NOT_FOUND)) {
 		interval_sec = 24*60*60; /* one day */
 		g_clear_error(&ierror);
@@ -810,11 +810,11 @@ static gboolean parse_polling_section(GKeyFile *key_file, RaucConfig *c, GError 
 	}
 	if (interval_sec < 60) {
 		g_set_error(error, R_CONFIG_ERROR, R_CONFIG_ERROR_POLLING,
-				"Polling interval (%d s) must not be smaller than one minute",
+				"Polling interval (%" G_GINT64_FORMAT " s) must not be smaller than one minute",
 				interval_sec);
 		return FALSE;
 	}
-	gint max_interval_sec = key_file_consume_integer(key_file, "polling", "max-interval-sec", &ierror);
+	gint64 max_interval_sec = key_file_consume_integer(key_file, "polling", "max-interval-sec", &ierror);
 	if (g_error_matches(ierror, G_KEY_FILE_ERROR, G_KEY_FILE_ERROR_KEY_NOT_FOUND)) {
 		max_interval_sec = interval_sec * 4;
 		g_clear_error(&ierror);
@@ -824,7 +824,7 @@ static gboolean parse_polling_section(GKeyFile *key_file, RaucConfig *c, GError 
 	}
 	if (max_interval_sec <= interval_sec) {
 		g_set_error(error, R_CONFIG_ERROR, R_CONFIG_ERROR_POLLING,
-				"Maximum polling interval (%d s) must be larger than the normal polling interval (%d s)",
+				"Maximum polling interval (%" G_GINT64_FORMAT " s) must be larger than the normal polling interval (%" G_GINT64_FORMAT " s)",
 				max_interval_sec,
 				interval_sec);
 		return FALSE;
