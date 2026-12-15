@@ -970,6 +970,7 @@ bootname=system1\n";
 
 	bootname = r_boot_get_current_bootname(r_context()->config, "", &error);
 	g_assert_nonnull(bootname);
+	g_assert_cmpstr(bootname, ==, "system1");
 }
 
 /* If the underlying 'efibootmgr --bootorder ...' call fails (e.g. the
