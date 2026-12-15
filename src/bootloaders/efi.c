@@ -184,7 +184,13 @@ static efi_bootentry *get_efi_entry_by_bootnum(GList *entries, const gchar *boot
  * @param all_entries Return location for List (of efi_bootentry element) of
  *        all EFI boot entries
  * @param bootnext Return location for EFI boot slot currently selected as
- *        'BootNext' (if any)
+ *        'BootNext' (if any).
+ *        Stays NULL if there is no 'BootNext' or it does not match any EFI
+ *        boot entry.
+ * @param bootcurrent Return location for EFI boot slot currently selected
+ *        as 'BootCurrent' (if any).
+ *        Stays NULL if there is no 'BootCurrent' or it does not match any
+ *        EFI boot entry.
  * @param error Return location for a GError
  */
 static gboolean efi_bootorder_get(GList **bootorder_entries, GList **all_entries, efi_bootentry **bootnext, efi_bootentry **bootcurrent, GError **error)
