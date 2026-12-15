@@ -59,10 +59,22 @@ static void status_file_test_read_slot_status(void)
 static void status_file_test_write_slot_status(void)
 {
 	g_autoptr(RaucSlotStatus) ss = g_new0(RaucSlotStatus, 1);
+	g_autofree gchar *stamp = NULL;
 
+	ss->bundle_compatible = g_strdup("Test Config");
+	ss->bundle_version = g_strdup("2026.12");
+	ss->bundle_description = g_strdup("Test bundle");
+	ss->bundle_build = g_strdup("20261203");
+	ss->bundle_hash = g_strdup("b5a0f2a3b1e9c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c");
 	ss->status = g_strdup("ok");
 	ss->checksum.type = G_CHECKSUM_SHA256;
 	ss->checksum.digest = g_strdup("dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551");
+	ss->checksum.size = 4096;
+	ss->installed_txn = g_strdup("e8a9c7d5-0b16-4606-b8bd-8acf6d85b67b");
+	ss->installed_timestamp = g_date_time_new_from_iso8601("2026-12-03T21:00:03Z", NULL);
+	ss->installed_count = 3;
+	ss->activated_timestamp = g_date_time_new_from_iso8601("2026-12-03T21:05:00Z", NULL);
+	ss->activated_count = 2;
 
 	g_assert_true(r_slot_status_write("test/savedslot.raucs", ss, NULL));
 
@@ -76,6 +88,22 @@ static void status_file_test_write_slot_status(void)
 	g_assert_cmpint(ss->checksum.type, ==, G_CHECKSUM_SHA256);
 	g_assert_cmpstr(ss->checksum.digest, ==,
 			"dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551");
+	g_assert_cmpuint(ss->checksum.size, ==, 4096);
+	g_assert_cmpstr(ss->bundle_compatible, ==, "Test Config");
+	g_assert_cmpstr(ss->bundle_version, ==, "2026.12");
+	g_assert_cmpstr(ss->bundle_description, ==, "Test bundle");
+	g_assert_cmpstr(ss->bundle_build, ==, "20261203");
+	g_assert_cmpstr(ss->bundle_hash, ==, "b5a0f2a3b1e9c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c");
+	g_assert_cmpstr(ss->installed_txn, ==, "e8a9c7d5-0b16-4606-b8bd-8acf6d85b67b");
+	g_assert_nonnull(ss->installed_timestamp);
+	stamp = g_date_time_format(ss->installed_timestamp, RAUC_FORMAT_ISO_8601);
+	g_assert_cmpstr(stamp, ==, "2026-12-03T21:00:03Z");
+	g_clear_pointer(&stamp, g_free);
+	g_assert_cmpuint(ss->installed_count, ==, 3);
+	g_assert_nonnull(ss->activated_timestamp);
+	stamp = g_date_time_format(ss->activated_timestamp, RAUC_FORMAT_ISO_8601);
+	g_assert_cmpstr(stamp, ==, "2026-12-03T21:05:00Z");
+	g_assert_cmpuint(ss->activated_count, ==, 2);
 }
 
 static void status_file_test_global_slot_status(StatusFileFixture *fixture,
