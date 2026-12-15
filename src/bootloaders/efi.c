@@ -288,6 +288,8 @@ static gboolean efi_bootorder_get(GList **bootorder_entries, GList **all_entries
 			g_clear_pointer(&matched, g_free);
 			matched = g_match_info_fetch(match, 1);
 			*bootnext = get_efi_entry_by_bootnum(entries, matched);
+			if (*bootnext == NULL)
+				g_message("BootNext '%s' does not match any EFI boot entry", matched);
 		}
 	}
 
@@ -327,6 +329,8 @@ static gboolean efi_bootorder_get(GList **bootorder_entries, GList **all_entries
 			g_clear_pointer(&matched, g_free);
 			matched = g_match_info_fetch(match, 1);
 			*bootcurrent = get_efi_entry_by_bootnum(entries, matched);
+			if (*bootcurrent == NULL)
+				g_message("BootCurrent '%s' does not match any EFI boot entry", matched);
 		}
 	}
 
