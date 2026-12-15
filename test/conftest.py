@@ -91,6 +91,14 @@ def _have_openssl():
 have_openssl = pytest.mark.skipif(not _have_openssl(), reason="Have no OPENSSL")
 
 
+def _have_openssl_pqc():
+    out, err, exitcode = run("openssl list -signature-algorithms")
+    return exitcode == 0 and "ML-DSA-65" in out and "SLH-DSA-SHAKE-128s" in out
+
+
+have_openssl_pqc = pytest.mark.skipif(not _have_openssl_pqc(), reason="Have no OpenSSL with ML-DSA/SLH-DSA")
+
+
 def _have_casync():
     try:
         out, err, exitcode = run("casync --version")

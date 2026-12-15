@@ -1,6 +1,6 @@
 import shutil
 
-from conftest import have_faketime
+from conftest import have_faketime, have_openssl_pqc
 from decode_cms import decode_cms
 from helper import run
 
@@ -336,3 +336,81 @@ def test_resign_append_intermediate(tmp_path):
     out, err, exitcode = run(f"rauc --keyring openssl-ca/root-ca.pem info {out_bundle}")
     assert exitcode == 1
     assert "unable to get local issuer certificate" in err
+
+
+def make_pqc_bundle(tmp_path, alg):
+    for name in ("a", "b"):
+        out, err, exitcode = run(
+            f"openssl req -x509 -newkey {alg} -nodes -subj /CN=rauc-{name} -days 1"
+            f" -keyout {tmp_path}/{name}.key.pem -out {tmp_path}/{name}.cert.pem"
+        )
+        assert exitcode == 0
+
+    in_bundle = tmp_path / "in.raucb"
+    out, err, exitcode = run(
+        "rauc"
+        f" --cert {tmp_path}/a.cert.pem"
+        f" --key {tmp_path}/a.key.pem"
+        f" --keyring {tmp_path}/a.cert.pem"
+        f" bundle install-content {in_bundle}"
+    )
+    assert exitcode == 0
+    return in_bundle
+
+
+@have_openssl_pqc
+def test_resign_pqc(tmp_path):
+    in_bundle = make_pqc_bundle(tmp_path, "ML-DSA-65")
+
+    out_bundle = tmp_path / "out.raucb"
+    out, err, exitcode = run(
+        "rauc"
+        f" --cert {tmp_path}/b.cert.pem"
+        f" --key {tmp_path}/b.key.pem"
+        f" --keyring {tmp_path}/a.cert.pem"
+        f" resign {in_bundle} {out_bundle}"
+        f" --signing-keyring {tmp_path}/b.cert.pem"
+    )
+    assert exitcode == 0
+    assert out_bundle.exists()
+
+    cms = get_cms(out_bundle)
+    assert get_cert_subjects(cms) == {"CN=rauc-b"}
+    assert [str(si["digestAlgorithm"]) for si in cms["signerInfos"]] == ["2.16.840.1.101.3.4.2.12"]
+
+    out, err, exitcode = run(f"rauc --keyring {tmp_path}/b.cert.pem info {out_bundle}")
+    assert exitcode == 0
+
+
+@have_openssl_pqc
+def test_resign_append_pqc(tmp_path):
+    in_bundle = make_pqc_bundle(tmp_path, "ML-DSA-65")
+
+    out_bundle = tmp_path / "out.raucb"
+    out, err, exitcode = run(
+        "rauc"
+        f" --cert {tmp_path}/b.cert.pem"
+        f" --key {tmp_path}/b.key.pem"
+        f" --keyring {tmp_path}/a.cert.pem"
+        f" resign {in_bundle} {out_bundle}"
+        " --append"
+        f" --signing-keyring {tmp_path}/b.cert.pem"
+    )
+    assert exitcode == 0
+    assert out_bundle.exists()
+
+    cms = get_cms(out_bundle)
+    assert get_cert_subjects(cms) == {"CN=rauc-a", "CN=rauc-b"}
+    assert [str(si["digestAlgorithm"]) for si in cms["signerInfos"]] == ["2.16.840.1.101.3.4.2.12"] * 2
+    # the appended signer reuses the existing message digest
+    digests = {si["signedAttrs"]["messageDigest"] for si in cms["signerInfos"]}
+    assert len(digests) == 1
+    assert len(bytes.fromhex(digests.pop())) == 64
+
+    keyring = tmp_path / "keyring.pem"
+    keyring.write_bytes((tmp_path / "a.cert.pem").read_bytes() + (tmp_path / "b.cert.pem").read_bytes())
+
+    # verification with multiple signatures is not supported yet
+    out, err, exitcode = run(f"rauc --keyring {keyring} info {out_bundle}")
+    assert exitcode == 1
+    assert "Unsupported number of signers: 2" in err
