@@ -655,7 +655,8 @@ gchar *r_efi_get_current_bootname(RaucConfig *config, GError **error)
 	g_set_error(error,
 			R_BOOTCHOOSER_ERROR,
 			R_BOOTCHOOSER_ERROR_FAILED,
-			"Current EFI bootentry not known to rauc!");
+			"Current EFI boot entry Boot%s '%s' does not match any slot bootname",
+			bootcurrent->num, bootcurrent->name);
 
 	return NULL;
 }
