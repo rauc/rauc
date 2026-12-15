@@ -37,6 +37,21 @@ Release 1.16 (development)
   handlers. (by Bruno Knittel in :pr:`1922`)
 * Introduce an explicit 'unknown' boot state to allow distinguishing the 'bad'
   state from boot state errors. (in :pr:`1864`)
+* Make the system version returned by the system-info handler available as
+  ``RAUC_SYSTEM_VERSION`` to all hooks, show it in ``rauc status`` and expose
+  it via the new ``SystemVersion`` D-Bus property.
+  (by Christopher Obbard in :pr:`1368`)
+* Configure ``Restart`` and ``RestartSec`` in the systemd service to restart
+  RAUC after a crash. (in :pr:`1884`)
+* Always create the symlinks for slot-independent artifacts, even if the
+  booted slot cannot be determined (e.g. when booting via NFS).
+  (by Sven Püschel in :pr:`2010`)
+* Avoid a redundant ``flash_erase`` call before writing NOR flash slots, as
+  ``flashcp`` already erases the blocks it writes. (in :pr:`1969`)
+* Show the image type unconditionally in ``rauc info``, but no longer for
+  artifacts, where it has no defined meaning yet. (in :pr:`1863` and
+  :pr:`1993`)
+* Show ``min-rauc-version`` in the ``rauc info`` output. (in :pr:`2088`)
 
 .. rubric:: Bug fixes
 
@@ -48,6 +63,73 @@ Release 1.16 (development)
   (in :pr:`1942`)
 * Avoid direct member access for OpenSSL's ``ASN1_STRING``.
   (by Bruno Thomsen in :pr:`1914`)
+* Fix the short option for ``rauc write-slot --image-type`` to be ``-t``
+  (instead of ``-l``, which is kept for compatibility) and document the
+  option in the man page and help text. (in :pr:`1983`)
+* Store the ``min-rauc-version`` option in the bundle manifest instead of
+  dropping it during bundle creation. (by Philipp Zabel in :pr:`2053`)
+* Fix parsing of SemVer versions with hyphens in the pre-release part (such as
+  ``1.1.1-JIRA-2555+9000``). (by Jasper Verschueren in :pr:`2040`)
+* Allow eMMC boot partition updates again when the user partition is active,
+  only logging a warning. (by Matthias Wauer in :pr:`2020`)
+* Fix an assertion failure when running slot hooks for ``boot-emmc`` slots.
+  (by Florian Bezannier in :pr:`1901`)
+* Fix error propagation when setting the EFI boot order fails. (by yi chen in
+  :pr:`2000`)
+* Fix an out-of-bounds stack write and the device size check for 4Kn devices
+  when switching MBR boot partitions. (by Zayeem Shaikh in :pr:`1998`)
+* Stop copying images once the size recorded in the manifest is reached.
+  (by Zayeem Shaikh in :pr:`1999`)
+* Fix out-of-bounds reads when parsing incomplete status lines from custom
+  or pre/post-install handlers. (by Zayeem Shaikh in :pr:`2002`)
+* Check the ``fw_printenv`` output prefix before parsing U-Boot environment
+  values. (by Zayeem Shaikh in :pr:`2007`)
+* Avoid a division by zero in progress reporting for very small images when
+  generating the hash index. (by Zayeem Shaikh in :pr:`2032`)
+* Fix an overflow when using ``block-hash-index`` adaptive updates with images
+  or slots of 512 GiB or larger. (in :pr:`1881`)
+* Check for the mandatory ``filename`` option when using ``convert`` or
+  ``adaptive``, instead of crashing during bundle creation. (in :pr:`1874`)
+* Fix the bundle pre-check (``perform-pre-check``) to detect corrupt blocks
+  which are not at the start of a 64 KiB chunk, instead of only detecting
+  them later during installation. (by Don Varghese in :pr:`2079`)
+* Load the ``installed.transaction`` field from the slot status file, so that
+  it is reported after a restart and no longer lost when saving the status.
+  (by Alessandro Viganò in :pr:`2095`)
+* Fix a double free of the EFI slot bootname.
+  (by Rhidian De Wit in :pr:`2028`)
+* Fix a crash when the EFI ``BootCurrent`` entry is missing or matches no
+  listed boot entry, and improve the related log and error messages.
+  (by Rhidian De Wit in :pr:`2102`)
+* Keep the ``hash-unknown`` data directory for slots without a known digest
+  instead of removing it on every status load.
+  This fixes support for pre-generated hash indexes in factory use cases, where
+  the index for an initially provisioned slot was deleted before the first
+  adaptive update could use it. (by Iven Beck in :pr:`2092`)
+* Fix an integer overflow when parsing large polling ``interval-sec`` and
+  ``max-interval-sec`` values. (by Arjun Korah Kurian in :pr:`2098`)
+* Fix building with the service enabled but streaming disabled.
+  (by Prasanth R in :pr:`2044`)
+* Fix memory leaks of hook environment variables (in :pr:`2062`) and in
+  error paths of signature handling (by Zayeem Shaikh in :pr:`2042`).
+
+.. rubric:: Hardening
+
+* Validate filenames, hook filenames, artifact names and image digests in
+  bundled manifests and reject values which could resolve to paths outside
+  the bundle, artifact repository or slot data directory.
+  (by Zayeem Shaikh in :pr:`1992`, :pr:`2001`, :pr:`2023` and :pr:`2030`)
+* Validate object names read from composefs images.
+  (by Zayeem Shaikh in :pr:`1994`)
+* Shell-quote paths used when converting to casync archives.
+  (by Zayeem Shaikh in :pr:`2004`)
+* Reject signer certificates with an embedded NUL byte in the CN when checking
+  ``allowed-signer-cns``. (by Zayeem Shaikh in :pr:`1989`)
+* Validate the type of the signing time attribute before using it with
+  ``use-bundle-signing-time``. (by Zayeem Shaikh in :pr:`1986` and :pr:`1988`)
+* Report previously ignored write errors (for example when creating the
+  verity hash tree, downloading or en-/decrypting) and enable more clang-tidy
+  checks. (in :pr:`2068` and :pr:`2066`)
 
 .. rubric:: Testing
 
@@ -58,10 +140,25 @@ Release 1.16 (development)
   :pr:`1947`)
 * Add more MTD partitions in the qemu-test VM for testing redundant
   bootloader/firmware updates. (in :pr:`1948`)
+* Fall back to ``grub2-editenv`` in the qemu-test VM on systems such as Fedora.
+  (by Hao Kuan in :pr:`2103`)
 * Add tests for ``rauc mark`` for the EFI bootloader backend. (in :pr:`1857`)
 * Remove testing for Debian bullseye and Ubuntu 20.04. (in :pr:`1925`)
 * Fix some integer conversion warnings by using the correct ``g_assert``
   variant. (in :pr:`1897`)
+* Test with ``codesign`` EKU certificates with and without the
+  ``digitalSignature`` key usage. (in :pr:`1978`)
+* Test casync conversion of archive (tar) images. (in :pr:`2014`)
+* Use spec-conform UKI profile invocation parameter in tests.
+  (by Bastian Krause in :pr:`1957`)
+* Update CI containers to Debian trixie, test against Debian unstable (with
+  and without OpenSSL 4.0), add riscv64 cross-testing and a profile without
+  streaming support. (in :pr:`2064`, :pr:`2065`, :pr:`2067`, :pr:`2069`,
+  :pr:`2070` and :pr:`2076`)
+* Make the HTTP server startup in pytest tests more robust and avoid creating
+  files in the source directory. (in :pr:`2059` and :pr:`2072`)
+* Fix issues found by ruff and also check ``docs/conf.py``.
+  (in :pr:`2008`, :pr:`2009` and :pr:`2054`)
 
 .. rubric:: Code
 
@@ -81,6 +178,12 @@ Release 1.16 (development)
 * Align the pointer coding style across the code-base. (in :pr:`1880`)
 * Restrict expected CMS signature data type for signatures as defense-in-depth.
   (in :pr:`1876`)
+* Support building with OpenSSL 4.0. (in :pr:`2074`)
+* Use ``CURLOPT_REDIR_PROTOCOLS_STR`` with curl 7.85.0 or newer.
+  (by Leon Anavi in :pr:`2041`)
+* Remove the unused ``verify_checksum()`` function. (in :pr:`2012`)
+* Various minor cleanups. (in :pr:`1972`, :pr:`2013`, :pr:`2015` and
+  :pr:`2073`)
 
 .. rubric:: Documentation
 
@@ -92,10 +195,23 @@ Release 1.16 (development)
 * Revise the ``rauc mark`` documentation. (in :pr:`1903`)
 * Document the dictionary returned by the GetSlotStatus D-Bus method. (in :pr:`1904`)
 * Consistently use semantic line breaks. (in :pr:`1873`)
+* Clarify the behavior of the ``codesign`` purpose and the consequences of an
+  unset ``check-purpose``. (in :pr:`1978`)
+* Add a minimal Python example for D-Bus queries. (in :pr:`1885`)
+* Document when the slot status file is loaded and saved. (in :pr:`1908`)
+* Add a policy on LLM/AI use to the contributing chapter. (in :pr:`1996`)
+* Fix some details in the manifest reference. (by Sven Püschel in :pr:`1991`)
+* Update the library dependencies section to match the actual minimum
+  versions and build options. (in :pr:`2085`)
 
-Contributions from: Bastian Krause (@Bastian-Krause), Bruno Knittel
-(@BrunoKnittelBruker), Bruno Thomsen (@baxeno), Enrico Jörns (@ejoerns), Jan
-Lübbe (@jluebbe), Leonard Göhrs (@hnez)
+Contributions from: Alessandro Viganò (@alvistar), Arjun Korah Kurian
+(@arjunkorah), Bastian Krause (@Bastian-Krause), Bruno Knittel
+(@BrunoKnittelBruker), Bruno Thomsen (@baxeno), Christopher Obbard (@obbardc),
+Don Varghese (@DonGV1), Enrico Jörns (@ejoerns), Florian Bezannier (@flobz), Hao
+Kuan (@kmes9940502), Iven Beck (@ivbeck), Jan Lübbe (@jluebbe), Jasper
+Verschueren (@JasperVerschueren), Leon Anavi (@leon-anavi), Leonard Göhrs
+(@hnez), Matthias Wauer, Philipp Zabel (@pH5), Prasanth R (@rprasanth), Rhidian
+De Wit, Sven Püschel (@pslldq), yi chen (@94xhn), Zayeem Shaikh (@zayeem06)
 
 
 Release 1.15.2 (released Mar 27, 2026)
