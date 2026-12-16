@@ -1616,6 +1616,63 @@ bootloader=barebox\n\
 	g_assert_null(config);
 }
 
+#if ENABLE_STREAMING
+/* Test large [polling] intervals above G_MAXINT / 1000 and G_MAXINT / 4 */
+static void config_file_polling_large_intervals(ConfigFileFixture *fixture,
+		gconstpointer user_data)
+{
+	g_autoptr(RaucConfig) config = NULL;
+	g_autoptr(RaucConfig) default_max_config = NULL;
+	g_autoptr(GError) ierror = NULL;
+	gboolean res;
+	g_autofree gchar *pathname = NULL;
+	g_autofree gchar *default_max_pathname = NULL;
+	gint interval_sec = G_MAXINT / 1000 + 1;
+	gint max_interval_sec = G_MAXINT / 1000 + 2;
+
+	g_autofree gchar *cfg_file = g_strdup_printf(
+			"[system]\n"
+			"compatible=FooCorp Super BarBazzer\n"
+			"bootloader=barebox\n"
+			"\n"
+			"[polling]\n"
+			"url=https://example.invalid/manifest\n"
+			"interval-sec=%d\n"
+			"max-interval-sec=%d\n",
+			interval_sec, max_interval_sec);
+
+	pathname = write_tmp_file(fixture->tmpdir, "polling_large.conf", cfg_file, NULL);
+	g_assert_nonnull(pathname);
+
+	res = load_config(pathname, &config, &ierror);
+	g_assert_no_error(ierror);
+	g_assert_true(res);
+	g_assert_nonnull(config);
+	g_assert_cmpint(config->polling_interval_ms, ==, (gint64)interval_sec * 1000);
+	g_assert_cmpint(config->polling_max_interval_ms, ==, (gint64)max_interval_sec * 1000);
+
+	g_autofree gchar *default_max_cfg = g_strdup_printf(
+			"[system]\n"
+			"compatible=FooCorp Super BarBazzer\n"
+			"bootloader=barebox\n"
+			"\n"
+			"[polling]\n"
+			"url=https://example.invalid/manifest\n"
+			"interval-sec=%d\n",
+			G_MAXINT);
+
+	default_max_pathname = write_tmp_file(fixture->tmpdir, "polling_default_max.conf", default_max_cfg, NULL);
+	g_assert_nonnull(default_max_pathname);
+
+	res = load_config(default_max_pathname, &default_max_config, &ierror);
+	g_assert_no_error(ierror);
+	g_assert_true(res);
+	g_assert_nonnull(default_max_config);
+	g_assert_cmpint(default_max_config->polling_interval_ms, ==, (gint64)G_MAXINT * 1000);
+	g_assert_cmpint(default_max_config->polling_max_interval_ms, ==, (gint64)G_MAXINT * 4 * 1000);
+}
+#endif
+
 int main(int argc, char *argv[])
 {
 	setlocale(LC_ALL, "C");
@@ -1761,5 +1818,10 @@ int main(int argc, char *argv[])
 	g_test_add("/config-file/min-bundle-version/bad", ConfigFileFixture, NULL,
 			config_file_fixture_set_up, config_file_min_bundle_version_bad,
 			config_file_fixture_tear_down);
+#if ENABLE_STREAMING
+	g_test_add("/config-file/polling/large-intervals", ConfigFileFixture, NULL,
+			config_file_fixture_set_up, config_file_polling_large_intervals,
+			config_file_fixture_tear_down);
+#endif
 	return g_test_run();
 }
