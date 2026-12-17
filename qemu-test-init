@@ -228,6 +228,11 @@ fi
 # remove potential host rauc system config
 rm -rf /etc/rauc
 
+# Fedora/RHEL ship grub-editenv as grub2-editenv, provide the upstream name
+if ! command -v grub-editenv >/dev/null 2>&1 && grub2_editenv=$(command -v grub2-editenv); then
+  ln -s "$grub2_editenv" /tmp/bin/grub-editenv
+fi
+
 # setup required for interactive system
 if [ -n "$SERVICE" ]; then
 
