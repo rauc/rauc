@@ -547,6 +547,30 @@ X509_STORE* setup_x509_store(const gchar *capath, const gchar *cadir, GError **e
 	return g_steal_pointer(&store);
 }
 
+static const EVP_MD *get_sign_digest(G_GNUC_UNUSED EVP_PKEY *pkey)
+{
+#if OPENSSL_VERSION_NUMBER < 0x40000000L
+	/* OpenSSL 4.0 selects these digests for ML-DSA and SLH-DSA itself.
+	 * This can be dropped once OpenSSL 4.0 is the minimum required version. */
+	const char *name = EVP_PKEY_get0_type_name(pkey);
+
+	if (name == NULL)
+		return NULL;
+	if (g_str_has_prefix(name, "ML-DSA-"))
+		return EVP_shake256();
+	if (g_str_has_prefix(name, "SLH-DSA-SHA2-128"))
+		return EVP_sha256();
+	if (g_str_has_prefix(name, "SLH-DSA-SHA2-"))
+		return EVP_sha512();
+	if (g_str_has_prefix(name, "SLH-DSA-SHAKE-128"))
+		return EVP_shake128();
+	if (g_str_has_prefix(name, "SLH-DSA-SHAKE-"))
+		return EVP_shake256();
+#endif
+
+	return NULL;
+}
+
 GBytes *cms_sign(GBytes *content, gboolean detached, const gchar *certfile, const gchar *keyfile, gchar **interfiles, GError **error)
 {
 	GError *ierror = NULL;
@@ -593,8 +617,10 @@ GBytes *cms_sign(GBytes *content, gboolean detached, const gchar *certfile, cons
 	if (detached)
 		flags |= CMS_DETACHED;
 
-	cms = CMS_sign(signcert, pkey, intercerts, incontent, flags);
-	if (cms == NULL) {
+	cms = CMS_sign(NULL, NULL, intercerts, NULL, flags | CMS_PARTIAL);
+	if (cms == NULL ||
+	    !CMS_add1_signer(cms, signcert, pkey, get_sign_digest(pkey), flags) ||
+	    !CMS_final(cms, incontent, NULL, flags)) {
 		g_set_error(
 				error,
 				R_SIGNATURE_ERROR,
@@ -745,7 +771,9 @@ GBytes *cms_append_signature(GBytes *input_sig, const gchar *certfile, const gch
 		}
 	}
 
-	if (!CMS_add1_signer(cms, signcert, pkey, NULL, flags)) {
+	/* CMS_REUSE_DIGEST needs an existing signer with the same digest, so
+	 * appending a signer with another digest (e.g. ML-DSA to RSA) fails. */
+	if (!CMS_add1_signer(cms, signcert, pkey, get_sign_digest(pkey), flags)) {
 		g_set_error(
 				error,
 				R_SIGNATURE_ERROR,

@@ -221,6 +221,24 @@ multiple intermediate certificates in your bundle signature.
    the keyring should **not** be added to the keyring.
    The keyring is **only** for certificates used as trust anchors.
 
+.. _sec-pqc-keys:
+
+Post-Quantum Signatures
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Since OpenSSL 3.5, bundles can be signed with ML-DSA and SLH-DSA keys.
+OpenSSL 3.5 is then also required on the target for verification.
+
+Keys and certificates are created as for other key types, for example::
+
+  openssl req -x509 -newkey ML-DSA-65 -nodes -keyout key.pem -out cert.pem -subj "/O=rauc Inc./CN=rauc-pqc"
+
+ML-DSA and SLH-DSA signatures are much larger than RSA or ECDSA ones.
+Depending on the SLH-DSA parameter set and the certificate chain, the bundle
+signature can exceed 64 KiB.
+In that case, ``max-bundle-signature-size`` needs to be increased in
+``system.conf``.
+
 Passphrase Handling
 ~~~~~~~~~~~~~~~~~~~
 
