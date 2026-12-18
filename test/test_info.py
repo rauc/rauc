@@ -120,7 +120,12 @@ def test_info_crypt_encrypted_invalid_key():
     )
 
     assert exitcode == 1
-    assert "Failed to decrypt CMS EnvelopedData" in err
+    # With a key that matches no recipient, OpenSSL does not fail the key
+    # transport step but continues with a random content encryption key (to not
+    # act as a padding oracle). The wrong key is then normally detected by the
+    # CBC padding check, but about 1 in 256 random keys yields valid padding.
+    # In that case decryption 'succeeds' with garbage and parsing it fails.
+    assert "Failed to decrypt CMS EnvelopedData" in err or "failed to parse signature" in err
 
 
 def test_info_crypt_encrypted_pkcs11(pkcs11):
