@@ -123,20 +123,30 @@ Instead we use a script to implement it
       fi
   fi
 
-  save_env A_TRY B_TRY
+  save_env A_TRY A_OK B_TRY B_OK ORDER
 
-  CMDLINE="panic=60 quiet"
+  CMDLINE="console=ttyS0,115200 net.ifnames=0 panic=60 quiet"
 
   menuentry "Slot A (OK=$A_OK TRY=$A_TRY)" {
       linux (hd0,2)/kernel root=/dev/sda2 $CMDLINE rauc.slot=A
+      initrd (hd0,2)/initramfs
   }
 
   menuentry "Slot B (OK=$B_OK TRY=$B_TRY)" {
       linux (hd0,3)/kernel root=/dev/sda3 $CMDLINE rauc.slot=B
+      initrd (hd0,3)/initramfs
   }
 
 GRUB since 2.02-beta1 supports the ``eval`` command, which can be used
 to express the logic above more concisely.
+
+.. note::
+   This script assumes that ``rauc status mark-good`` is executed on every
+   successful boot, not only on the first boot after an update.
+   The script sets the ``TRY`` flag of the selected slot on each boot, and
+   only marking the slot as good clears it again.
+   Otherwise, GRUB would consider the slot as failed on the next boot and
+   select the other one.
 
 The ``grubenv`` file can be modified using ``grub-editenv``, which is shipped
 by GRUB.
