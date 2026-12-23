@@ -291,6 +291,7 @@ static gboolean splice_file_to_outstream(const gchar *filename,
 	}
 
 	if (!splice_with_progress(image_stream, out_stream, &ierror)) {
+		g_output_stream_close(G_OUTPUT_STREAM(out_stream), NULL, NULL);
 		g_propagate_error(error, ierror);
 		return FALSE;
 	}
