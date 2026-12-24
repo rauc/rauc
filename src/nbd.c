@@ -630,10 +630,6 @@ static void start_configure(struct RaucNBDContext *ctx, struct RaucNBDTransfer *
 				FALSE,
 				NULL, NULL);
 		g_assert_nonnull(v);
-		{
-			g_autofree gchar *tmp = g_variant_print(v, TRUE);
-			g_message("nbd server received configuration: %s", tmp);
-		}
 
 		g_variant_dict_init(&dict, v);
 		g_variant_dict_lookup(&dict, "url", "s", &ctx->url);
@@ -653,8 +649,6 @@ static void start_configure(struct RaucNBDContext *ctx, struct RaucNBDTransfer *
 			ctx->initial_headers_slist = gstrv_add_to_slist(ctx->initial_headers_slist, info_headers);
 		}
 	}
-
-	g_message("nbd server configuring for URL: %s", ctx->url);
 
 	prepare_curl(xfer);
 	if (ctx->initial_headers_slist) {
@@ -811,8 +805,6 @@ static gboolean finish_configure(struct RaucNBDContext *ctx, struct RaucNBDTrans
 
 	code = curl_easy_getinfo(xfer->easy, CURLINFO_EFFECTIVE_URL, &effective_url);
 	if (code == CURLE_OK) {
-		if (!g_str_equal(ctx->url, effective_url))
-			g_message("redirected from %s to %s", ctx->url, effective_url);
 		g_free(ctx->url);
 		ctx->url = g_strdup(effective_url);
 	}
@@ -1093,10 +1085,6 @@ static gboolean nbd_configure(RaucNBDServer *nbd_srv, GError **error)
 		g_variant_dict_insert(&dict, "info-headers", "@as",
 				g_variant_new_strv((const gchar **)nbd_srv->info_headers->pdata, nbd_srv->info_headers->len));
 	v = g_variant_dict_end(&dict);
-	{
-		g_autofree gchar *tmp = g_variant_print(v, TRUE);
-		g_message("sending config request to nbd server: %s", tmp);
-	}
 
 	request.magic = GUINT32_TO_BE(NBD_REQUEST_MAGIC);
 	request.type = GUINT32_TO_BE(RAUC_NBD_CMD_CONFIGURE);
