@@ -800,6 +800,9 @@ static gchar **prepare_environment(gchar *update_source, RaucManifest *manifest,
  * used for generating high-level user output in RAUC.
  * See parse_handler_output().
  *
+ * If the handler fails, the last non-empty line it printed is included in the
+ * returned error.
+ *
  * @param args Install args, required for user output
  * @param handler_name Path to the handler script/binary
  * @param handler_argv Argument list passed to the handler call, or NULL
@@ -817,6 +820,7 @@ static gboolean launch_and_wait_handler(RaucInstallArgs *args, gchar *handler_na
 	g_autoptr(GPtrArray) args_array = NULL;
 	GInputStream *instream = NULL;
 	g_autoptr(GDataInputStream) datainstream = NULL;
+	g_autofree gchar *last_output = NULL;
 	gchar *outline;
 
 	g_return_val_if_fail(args, FALSE);
@@ -855,12 +859,24 @@ static gboolean launch_and_wait_handler(RaucInstallArgs *args, gchar *handler_na
 		if (handler_message != NULL)
 			install_args_update(args, "%s", handler_message);
 
-		g_free(outline);
+		/* keep the last non-empty line for error reporting */
+		if (outline[0] != '\0') {
+			g_free(last_output);
+			last_output = outline;
+		} else {
+			g_free(outline);
+		}
 	} while (outline);
 
 	res = g_subprocess_wait_check(handleproc, NULL, &ierror);
 	if (!res) {
-		g_propagate_error(error, ierror);
+		if (last_output) {
+			/* the message is exposed via D-Bus, which requires valid UTF-8 */
+			g_autofree gchar *valid_output = g_utf8_make_valid(last_output, -1);
+			g_propagate_prefixed_error(error, ierror, "%s: ", valid_output);
+		} else {
+			g_propagate_error(error, ierror);
+		}
 		goto out;
 	}
 
