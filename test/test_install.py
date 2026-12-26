@@ -3,6 +3,8 @@ import os
 import shutil
 from textwrap import dedent
 
+import pytest
+
 from conftest import have_casync, have_http, have_streaming, no_service, root
 from helper import run, slot_data_from_json
 
@@ -93,6 +95,53 @@ def test_install_env(rauc_dbus_service_with_system_adaptive, tmp_path):
         post_lines = f.readlines()
 
     assert post_lines == pre_lines
+
+
+@pytest.mark.parametrize(
+    "script, expected",
+    [
+        # last line on stderr is reported
+        (
+            "echo 'checking version'; echo 'downgrade not allowed' >&2; exit 1",
+            "Pre-install handler error: downgrade not allowed: Child process exited with code 1",
+        ),
+        # trailing empty lines are ignored
+        (
+            "echo 'downgrade not allowed'; echo; exit 3",
+            "Pre-install handler error: downgrade not allowed: Child process exited with code 3",
+        ),
+        # invalid UTF-8 must not break the D-Bus property
+        (
+            r"printf 'bad \377 byte\n'; exit 1",
+            "Pre-install handler error: bad \ufffd byte: Child process exited with code 1",
+        ),
+        # no output at all
+        (
+            "exit 1",
+            "Pre-install handler error: Child process exited with code 1",
+        ),
+    ],
+    ids=["stderr", "trailing-empty-line", "invalid-utf8", "no-output"],
+)
+def test_install_preinstall_handler_error(tmp_path, create_system_files, system, script, expected):
+    handler = tmp_path / "preinstall-fail.sh"
+    handler.write_text(f"#!/bin/sh\n{script}\n")
+    handler.chmod(0o755)
+
+    system.prepare_minimal_config()
+    system.config["handlers"] = {"pre-install": str(handler)}
+    system.write_config()
+
+    # copy to tmp path for safe ownership check
+    shutil.copyfile("good-bundle.raucb", tmp_path / "good-bundle.raucb")
+
+    with system.running_service("A"):
+        out, err, exitcode = run(f"rauc install {tmp_path}/good-bundle.raucb")
+        last_error = system.proxy.LastError
+
+    assert exitcode == 1
+    assert last_error == expected
+    assert os.path.getsize(tmp_path / "images/rootfs-1") == 0
 
 
 def test_install_hash_index_too_large(tmp_path, create_system_files, system, capfd):
