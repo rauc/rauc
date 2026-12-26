@@ -289,6 +289,9 @@ target group has been determined successfully.
 
 If calling the handler fails or the handler returns a non-zero exit code, RAUC
 will abort installation with an error.
+If the handler printed any output, the last non-empty line is included in the
+error message.
+This allows the handler to report why it rejected the installation.
 
 .. _sec-post-install-handler:
 
