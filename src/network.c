@@ -172,9 +172,12 @@ gboolean download_file(const gchar *target, const gchar *url, goffset limit, GEr
 
 out:
 	if (xfer.dl) {
-		if (fclose(xfer.dl)) {
+		/* some write errors are only reported when closing */
+		if (fclose(xfer.dl) != 0 && res) {
 			int err = errno;
-			g_debug("Failed to close download file '%s': %s", target, g_strerror(err));
+			g_set_error(error, G_FILE_ERROR, g_file_error_from_errno(err),
+					"Failed to close download file '%s': %s", target, g_strerror(err));
+			res = FALSE;
 		}
 		xfer.dl = NULL;
 	}
