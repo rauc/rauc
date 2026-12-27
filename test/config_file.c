@@ -775,6 +775,52 @@ max-bundle-download-size=0\n";
 	g_clear_error(&ierror);
 }
 
+typedef struct {
+	const gchar *name;
+	const gchar *value;
+	guint64 expected;
+} MaxBundleDownloadSizeTest;
+
+static const MaxBundleDownloadSizeTest max_bundle_download_size_tests[] = {
+	{ "minimum", "1", 1 },
+	{ "plus-sign", "+10", 10 },
+	{ "maximum", "9223372036854775807", G_MAXINT64 },
+	{ "negative", "-1", 0 },
+	{ "negative-with-whitespace", " \t-42", 0 },
+	{ "negative-wraps-to-positive", "-18446744073709551615", 0 },
+	{ "negative-overflow", "-18446744073709551616", 0 },
+	{ "above-maximum", "9223372036854775808", 0 },
+	{ "unsigned-maximum", "18446744073709551615", 0 },
+	{ "unsigned-overflow", "18446744073709551616", 0 },
+};
+
+static void config_file_max_bundle_download_size_range(ConfigFileFixture *fixture,
+		gconstpointer user_data)
+{
+	const MaxBundleDownloadSizeTest *test = user_data;
+	g_autoptr(RaucConfig) config = NULL;
+	g_autoptr(GError) ierror = NULL;
+	g_autofree gchar *pathname = NULL;
+	g_autofree gchar *cfg_file = g_strdup_printf("[system]\n"
+			"compatible=FooCorp Super BarBazzer\n"
+			"bootloader=barebox\n"
+			"max-bundle-download-size=%s\n", test->value);
+
+	pathname = write_tmp_file(fixture->tmpdir, "max_bundle_download_size_range.conf", cfg_file, NULL);
+	g_assert_nonnull(pathname);
+
+	if (test->expected) {
+		g_assert_true(load_config(pathname, &config, &ierror));
+		g_assert_no_error(ierror);
+		g_assert_nonnull(config);
+		g_assert_cmpuint(config->max_bundle_download_size, ==, test->expected);
+	} else {
+		g_assert_false(load_config(pathname, &config, &ierror));
+		g_assert_error(ierror, R_CONFIG_ERROR, R_CONFIG_ERROR_MAX_BUNDLE_DOWNLOAD_SIZE);
+		g_assert_null(config);
+	}
+}
+
 static void config_file_typo_in_uint64_max_bundle_download_size(ConfigFileFixture *fixture,
 		gconstpointer user_data)
 {
@@ -1745,6 +1791,12 @@ int main(int argc, char *argv[])
 	g_test_add("/config-file/zero-max-bundle-download-size", ConfigFileFixture, NULL,
 			config_file_fixture_set_up, config_file_zero_max_bundle_download_size,
 			config_file_fixture_tear_down);
+	for (guint i = 0; i < G_N_ELEMENTS(max_bundle_download_size_tests); i++) {
+		g_autofree gchar *path = g_strdup_printf("/config-file/max-bundle-download-size/%s", max_bundle_download_size_tests[i].name);
+		g_test_add(path, ConfigFileFixture, &max_bundle_download_size_tests[i],
+				config_file_fixture_set_up, config_file_max_bundle_download_size_range,
+				config_file_fixture_tear_down);
+	}
 	g_test_add("/config-file/typo-in-uint64-max-bundle-download-size", ConfigFileFixture, NULL,
 			config_file_fixture_set_up, config_file_typo_in_uint64_max_bundle_download_size,
 			config_file_fixture_tear_down);

@@ -393,13 +393,19 @@ static gboolean parse_system_section(const gchar *filename, GKeyFile *key_file, 
 	} else if (ierror) {
 		g_propagate_error(error, ierror);
 		return FALSE;
-	} else if (ENABLE_STREAMING) {
-		g_message("Using max-bundle-download-size with streaming has no effect.");
-	}
-	if (c->max_bundle_download_size == 0) {
-		g_set_error(error, R_CONFIG_ERROR, R_CONFIG_ERROR_MAX_BUNDLE_DOWNLOAD_SIZE,
-				"Invalid value (%" G_GUINT64_FORMAT ") for key \"max-bundle-download-size\" in system config", c->max_bundle_download_size);
-		return FALSE;
+	} else {
+		g_autofree gchar *value = g_key_file_get_value(key_file, "system", "max-bundle-download-size", NULL);
+
+		/* The unsigned parser accepts negative strings, and download_file() takes a signed goffset. */
+		if (g_str_has_prefix(g_strchug(value), "-") ||
+		    c->max_bundle_download_size == 0 || c->max_bundle_download_size > G_MAXINT64) {
+			g_set_error(error, R_CONFIG_ERROR, R_CONFIG_ERROR_MAX_BUNDLE_DOWNLOAD_SIZE,
+					"Invalid value (%s) for key \"max-bundle-download-size\" in system config", value);
+			return FALSE;
+		}
+		if (ENABLE_STREAMING) {
+			g_message("Using max-bundle-download-size with streaming has no effect.");
+		}
 	}
 	g_key_file_remove_key(key_file, "system", "max-bundle-download-size", NULL);
 
