@@ -309,7 +309,7 @@ static gboolean write_upload_status(gint upload_progress, GError **error)
 	root = json_builder_get_root(builder);
 	json_generator_set_root(gen, root);
 
-	if (!json_generator_to_file(gen, STATUS_FILE_LOCATION, error)) {
+	if (!json_generator_to_file(gen, STATUS_FILE_LOCATION, &ierror)) {
 		g_propagate_prefixed_error(error, ierror, "Unable to create status file: ");
 		goto out;
 	}
