@@ -396,7 +396,7 @@ static gboolean parse_system_section(const gchar *filename, GKeyFile *key_file, 
 	} else if (ENABLE_STREAMING) {
 		g_message("Using max-bundle-download-size with streaming has no effect.");
 	}
-	if (c->max_bundle_download_size == 0) {
+	if (c->max_bundle_download_size == 0 || c->max_bundle_download_size > (guint64)G_MAXOFFSET) {
 		g_set_error(error, R_CONFIG_ERROR, R_CONFIG_ERROR_MAX_BUNDLE_DOWNLOAD_SIZE,
 				"Invalid value (%" G_GUINT64_FORMAT ") for key \"max-bundle-download-size\" in system config", c->max_bundle_download_size);
 		return FALSE;

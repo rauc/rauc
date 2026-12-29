@@ -775,6 +775,41 @@ max-bundle-download-size=0\n";
 	g_clear_error(&ierror);
 }
 
+static void config_file_max_bundle_download_size_bounds(ConfigFileFixture *fixture,
+		gconstpointer user_data)
+{
+	g_autoptr(RaucConfig) config = NULL;
+	g_autoptr(GError) ierror = NULL;
+	g_autofree gchar *max_pathname = NULL;
+	g_autofree gchar *overflow_pathname = NULL;
+	g_autofree gchar *max_cfg = g_strdup_printf(
+			"[system]\n"
+			"compatible=FooCorp Super BarBazzer\n"
+			"bootloader=barebox\n"
+			"max-bundle-download-size=%" G_GUINT64_FORMAT "\n",
+			(guint64)G_MAXOFFSET);
+	g_autofree gchar *overflow_cfg = g_strdup_printf(
+			"[system]\n"
+			"compatible=FooCorp Super BarBazzer\n"
+			"bootloader=barebox\n"
+			"max-bundle-download-size=%" G_GUINT64_FORMAT "\n",
+			(guint64)G_MAXOFFSET + 1);
+
+	max_pathname = write_tmp_file(fixture->tmpdir, "max_bundle_download_size_ok.conf", max_cfg, NULL);
+	g_assert_nonnull(max_pathname);
+	g_assert_true(load_config(max_pathname, &config, &ierror));
+	g_assert_no_error(ierror);
+	g_assert_nonnull(config);
+	g_assert_cmpuint(config->max_bundle_download_size, ==, (guint64)G_MAXOFFSET);
+	g_clear_pointer(&config, free_config);
+
+	overflow_pathname = write_tmp_file(fixture->tmpdir, "max_bundle_download_size_overflow.conf", overflow_cfg, NULL);
+	g_assert_nonnull(overflow_pathname);
+	g_assert_false(load_config(overflow_pathname, &config, &ierror));
+	g_assert_error(ierror, R_CONFIG_ERROR, R_CONFIG_ERROR_MAX_BUNDLE_DOWNLOAD_SIZE);
+	g_assert_null(config);
+}
+
 static void config_file_typo_in_uint64_max_bundle_download_size(ConfigFileFixture *fixture,
 		gconstpointer user_data)
 {
@@ -1744,6 +1779,9 @@ int main(int argc, char *argv[])
 			config_file_fixture_tear_down);
 	g_test_add("/config-file/zero-max-bundle-download-size", ConfigFileFixture, NULL,
 			config_file_fixture_set_up, config_file_zero_max_bundle_download_size,
+			config_file_fixture_tear_down);
+	g_test_add("/config-file/max-bundle-download-size-bounds", ConfigFileFixture, NULL,
+			config_file_fixture_set_up, config_file_max_bundle_download_size_bounds,
 			config_file_fixture_tear_down);
 	g_test_add("/config-file/typo-in-uint64-max-bundle-download-size", ConfigFileFixture, NULL,
 			config_file_fixture_set_up, config_file_typo_in_uint64_max_bundle_download_size,
