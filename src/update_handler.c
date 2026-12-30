@@ -835,6 +835,18 @@ static gboolean copy_block_hash_index_image_to_dev(RaucImage *image, RaucSlot *s
 		chunk_count = source->count;
 	}
 
+	/* check_image_size() above has checked the slot against the size announced
+	 * in the manifest, but chunk_count is derived from the actual size of the
+	 * image file, so an image file larger than announced would be written past
+	 * the checked region. */
+	if ((guint64)chunk_count * sizeof(chunk->data) > (guint64)image->checksum.size) {
+		g_set_error(error, R_UPDATE_ERROR, R_UPDATE_ERROR_FAILED,
+				"Image file (%"G_GUINT64_FORMAT " bytes) is larger than the size announced in the manifest (%"G_GOFFSET_FORMAT " bytes).",
+				(guint64)chunk_count * sizeof(chunk->data), image->checksum.size);
+		res = FALSE;
+		goto out;
+	}
+
 	/* Ensure we start writing from the beginning */
 	offset = 0;
 	if (lseek(target_fd, offset, SEEK_SET) != offset) {
